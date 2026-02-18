@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { HashRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -25,7 +25,7 @@ const App: React.FC = () => {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <HashRouter>
+        <BrowserRouter>
           <div className="min-h-screen flex flex-col relative text-text antialiased selection:bg-primary/20 selection:text-primary dark:text-slate-100">
             <Cursor />
             <ThreeBackground />
@@ -50,7 +50,7 @@ const App: React.FC = () => {
             </main>
             <Footer />
           </div>
-        </HashRouter>
+        </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
   );
