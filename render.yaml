@@ -38,7 +38,6 @@ services:
       - key: RESEND_API_KEY
         sync: false          # Dashboard → API Keys → Create API Key
       - key: EMAIL_FROM
-        sync: false          # Must be a verified domain in Resend, e.g. noreply@yourdomain.com
-                             # For testing only: onboarding@resend.dev (sends to your own address only)
+        value: onboarding@resend.dev  # No domain needed; swap to noreply@yourdomain.com after domain verification
       - key: FRONTEND_VERIFY_URL
         sync: false          # Set to https://your-app.vercel.app/verify
