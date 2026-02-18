@@ -1,5 +1,11 @@
-"""Certificate email delivery service using smtplib."""
+"""Certificate email delivery service.
 
+Provider selection via EMAIL_PROVIDER env var:
+  - "resend"  (default, recommended for production on Render)
+  - "smtp"    (local development)
+"""
+
+import base64
 import logging
 import smtplib
 import time
@@ -23,20 +29,81 @@ SEND_DELAY_SECONDS = 0.3
 
 
 # ---------------------------------------------------------------------------
-# Internal helpers
+# Provider checks
 # ---------------------------------------------------------------------------
 
-def _is_email_configured() -> bool:
-    """Return True if SMTP settings are present."""
+def _is_resend_configured() -> bool:
+    return bool(settings.RESEND_API_KEY and settings.EMAIL_FROM)
+
+
+def _is_smtp_configured() -> bool:
     return bool(settings.EMAIL_HOST and settings.EMAIL_USERNAME and settings.EMAIL_PASSWORD)
 
 
-def _build_email_message(
+def _is_email_configured() -> bool:
+    if settings.EMAIL_PROVIDER == "resend":
+        return _is_resend_configured()
+    return _is_smtp_configured()
+
+
+# ---------------------------------------------------------------------------
+# Resend provider
+# ---------------------------------------------------------------------------
+
+def _resend_send(cert: Certificate, workshop_name: str, png_path: Path) -> None:
+    """Send via Resend API (HTTPS — works on Render free tier)."""
+    import resend  # lazy import — only needed when using this provider
+
+    resend.api_key = settings.RESEND_API_KEY
+
+    verify_url = f"{settings.FRONTEND_VERIFY_URL}/{cert.verification_code}"
+
+    body_text = (
+        f"Dear {cert.recipient_name},\n\n"
+        f"Congratulations on participating in {workshop_name}.\n"
+        f"Please find your certificate attached.\n\n"
+        f"Verify your certificate:\n{verify_url}\n\n"
+        f"Regards,\nACM Team"
+    )
+
+    body_html = f"""
+    <p>Dear <strong>{cert.recipient_name}</strong>,</p>
+    <p>Congratulations on participating in <strong>{workshop_name}</strong>.</p>
+    <p>Please find your certificate attached.</p>
+    <p><a href="{verify_url}">Verify your certificate</a></p>
+    <p>Regards,<br>ACM Team</p>
+    """
+
+    with open(png_path, "rb") as f:
+        png_b64 = base64.b64encode(f.read()).decode()
+
+    params: resend.Emails.SendParams = {
+        "from": settings.EMAIL_FROM,
+        "to": [cert.email],
+        "subject": f"Your ACM Certificate - {workshop_name}",
+        "text": body_text,
+        "html": body_html,
+        "attachments": [
+            {
+                "filename": f"certificate-{cert.code}.png",
+                "content": png_b64,
+                "content_type": "image/png",
+            }
+        ],
+    }
+
+    resend.Emails.send(params)
+
+
+# ---------------------------------------------------------------------------
+# SMTP provider (local dev)
+# ---------------------------------------------------------------------------
+
+def _build_smtp_message(
     cert: Certificate,
     workshop_name: str,
     png_path: Path,
 ) -> EmailMessage:
-    """Build an EmailMessage with the certificate PNG attached."""
     msg = EmailMessage()
     msg["Subject"] = f"Your ACM Certificate - {workshop_name}"
     msg["From"] = settings.EMAIL_FROM or settings.EMAIL_USERNAME
@@ -44,18 +111,14 @@ def _build_email_message(
 
     verify_url = f"{settings.FRONTEND_VERIFY_URL}/{cert.verification_code}"
 
-    body = (
+    msg.set_content(
         f"Dear {cert.recipient_name},\n\n"
         f"Congratulations on participating in {workshop_name}.\n"
         f"Please find your certificate attached.\n\n"
-        f"You can verify your certificate here:\n"
-        f"{verify_url}\n\n"
-        f"Regards,\n"
-        f"ACM Team"
+        f"Verify your certificate:\n{verify_url}\n\n"
+        f"Regards,\nACM Team"
     )
-    msg.set_content(body)
 
-    # Attach certificate PNG
     with open(png_path, "rb") as f:
         img_data = f.read()
     msg.add_attachment(
@@ -64,12 +127,10 @@ def _build_email_message(
         subtype="png",
         filename=f"certificate-{cert.code}.png",
     )
-
     return msg
 
 
 def _smtp_send(msg: EmailMessage) -> None:
-    """Send an EmailMessage via SMTP."""
     if settings.EMAIL_USE_TLS:
         with smtplib.SMTP(settings.EMAIL_HOST, settings.EMAIL_PORT) as server:
             server.ehlo()
@@ -120,12 +181,16 @@ def send_certificate_email(db: Session, certificate_id: str, force: bool = False
 
     # Guard: email config
     if not _is_email_configured():
-        _mark_failed(db, cert, "SMTP not configured (EMAIL_HOST / EMAIL_USERNAME / EMAIL_PASSWORD missing)")
+        provider = settings.EMAIL_PROVIDER
+        _mark_failed(db, cert, f"Email not configured (provider={provider}). Set RESEND_API_KEY or SMTP credentials.")
         return False
 
     try:
-        msg = _build_email_message(cert, cert.workshop_name, png_path)
-        _smtp_send(msg)
+        if settings.EMAIL_PROVIDER == "resend":
+            _resend_send(cert, cert.workshop_name, png_path)
+        else:
+            msg = _build_smtp_message(cert, cert.workshop_name, png_path)
+            _smtp_send(msg)
 
         # Success
         cert.email_status = "SENT"
