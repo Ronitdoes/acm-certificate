@@ -312,6 +312,7 @@ const AdminDashboard: React.FC = () => {
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [isSendingEmails, setIsSendingEmails] = useState(false);
   const [sendingEmailCertId, setSendingEmailCertId] = useState<string | null>(null);
+  const [emailSendLimits, setEmailSendLimits] = useState<Record<string, string>>({});
 
   const handleBulkGenerate = async (workshopName: string) => {
     if (!token) return;
@@ -362,9 +363,15 @@ const AdminDashboard: React.FC = () => {
       const workshops: Workshop[] = await getWorkshops();
       const ws = workshops.find((w) => w.title === workshopName);
       if (!ws) { alert('Workshop not found'); return; }
+      const rawLimit = emailSendLimits[workshopName]?.trim() ?? '';
+      const limit = rawLimit ? Number(rawLimit) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+        alert('Enter a valid positive number of emails to send.');
+        return;
+      }
       setIsSendingEmails(true);
-      await sendWorkshopEmails(token, ws.id);
-      setSuccessMessage(`Email sending initiated for ${workshopName}. Status will update shortly.`);
+      const result = await sendWorkshopEmails(token, ws.id, false, limit);
+      setSuccessMessage(result.message);
       setTimeout(() => setSuccessMessage(''), 5000);
       // Refresh after a short delay to show updated statuses
       setTimeout(async () => {
@@ -373,7 +380,7 @@ const AdminDashboard: React.FC = () => {
       }, 3000);
     } catch (err) {
       console.error('Bulk email send failed:', err);
-      alert('Failed to send emails. Check SMTP configuration.');
+      alert('Failed to send emails. Check your Brevo configuration.');
     } finally {
       setIsSendingEmails(false);
     }
@@ -397,7 +404,7 @@ const AdminDashboard: React.FC = () => {
       }, 2000);
     } catch (err) {
       console.error('Email send failed:', err);
-      alert('Failed to send email. Check SMTP configuration.');
+      alert('Failed to send email. Check your Brevo configuration.');
     } finally {
       setSendingEmailCertId(null);
     }
@@ -942,7 +949,7 @@ const AdminDashboard: React.FC = () => {
 
                           {/* Bulk actions bar */}
                           {isExpanded && (
-                            <div className="mt-3 flex gap-2">
+                            <div className="mt-3 flex flex-wrap gap-2">
                               <button
                                 onClick={() => handleBulkGenerate(eventName)}
                                 disabled={isGenerating}
@@ -959,13 +966,26 @@ const AdminDashboard: React.FC = () => {
                                 {isDownloadingZip ? <Loader size={12} className="animate-spin" /> : <Download size={12} />}
                                 {isDownloadingZip ? 'Zipping...' : 'Download ZIP'}
                               </button>
+                              <input
+                                type="number"
+                                min={1}
+                                step={1}
+                                value={emailSendLimits[eventName] ?? ''}
+                                onChange={(e) => setEmailSendLimits((prev) => ({
+                                  ...prev,
+                                  [eventName]: e.target.value,
+                                }))}
+                                placeholder="All"
+                                className="w-24 px-3 py-1.5 bg-slate-900/70 text-slate-200 border border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                                title="Leave blank to send all eligible emails"
+                              />
                               <button
                                 onClick={() => handleSendAllEmails(eventName)}
                                 disabled={isSendingEmails}
                                 className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 rounded-lg transition-colors text-xs font-bold disabled:opacity-50"
                               >
                                 {isSendingEmails ? <Loader size={12} className="animate-spin" /> : <Mail size={12} />}
-                                {isSendingEmails ? 'Sending...' : 'Send All Emails'}
+                                {isSendingEmails ? 'Sending...' : 'Send Emails'}
                               </button>
                               {generateResult && (
                                 <span className="text-[10px] text-emerald-400 font-mono self-center">

@@ -335,11 +335,11 @@ def _bg_send_single_email(certificate_id: str, force: bool) -> None:
         db.close()
 
 
-def _bg_send_workshop_emails(workshop_id: str, force: bool) -> None:
+def _bg_send_workshop_emails(workshop_id: str, force: bool, limit: int | None) -> None:
     """Background task: send bulk emails using a fresh DB session."""
     db = SessionLocal()
     try:
-        send_bulk_certificate_emails(db, workshop_id, force=force)
+        send_bulk_certificate_emails(db, workshop_id, force=force, limit=limit)
     except Exception:
         logger.exception("Background bulk email failed for workshop %s", workshop_id)
     finally:
@@ -378,6 +378,7 @@ def send_workshop_emails(
     workshop_id: str,
     background_tasks: BackgroundTasks,
     force: bool = Query(False, description="Re-send even if already SENT"),
+    limit: int | None = Query(None, ge=1, le=1000, description="Maximum number of emails to send in this run"),
     current_admin: Admin = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -391,19 +392,21 @@ def send_workshop_emails(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Workshop not found",
         )
-    # Count eligible certificates
-    total = (
+    eligible_query = (
         db.query(Certificate)
         .filter(
             Certificate.workshop_name == workshop.title,
             Certificate.status == "GENERATED",
         )
-        .count()
     )
-    background_tasks.add_task(_bg_send_workshop_emails, workshop_id, force)
+    if not force:
+        eligible_query = eligible_query.filter(Certificate.email_status != "SENT")
+    total = eligible_query.count()
+    queued = min(total, limit) if limit is not None else total
+    background_tasks.add_task(_bg_send_workshop_emails, workshop_id, force, limit)
     return BulkEmailResponse(
-        message=f"Sending emails for {total} certificates in background",
-        total=total,
+        message=f"Sending emails for {queued} certificates in background",
+        total=queued,
     )
 
 
