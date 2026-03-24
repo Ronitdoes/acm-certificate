@@ -585,9 +585,15 @@ export async function sendWorkshopEmails(
   token: string,
   workshopId: string,
   force: boolean = false,
+  limit?: number,
 ): Promise<{ message: string; total: number }> {
+  const params = new URLSearchParams({ force: String(force) });
+  if (limit !== undefined) {
+    params.set('limit', String(limit));
+  }
+
   const response = await fetch(
-    `${API_BASE_URL}/api/certificates/admin/send-workshop-emails/${workshopId}?force=${force}`,
+    `${API_BASE_URL}/api/certificates/admin/send-workshop-emails/${workshopId}?${params.toString()}`,
     {
       method: 'POST',
       headers: {
