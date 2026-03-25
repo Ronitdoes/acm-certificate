@@ -18,7 +18,7 @@ const Hero: React.FC = () => {
                 Level Up Your Portfolio
               </div>
               <h1 className="text-5xl lg:text-7xl font-bold tracking-tight text-slate-900 dark:text-white mb-6 leading-[1.1]">
-                Validate Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-purple-500 to-accent">Skills.</span> <br />
+                Validate Your <span className="text-primary">Skills.</span> <br />
                 Elevate Your <span className="relative whitespace-nowrap">Future
                   <svg className="absolute w-full h-3 -bottom-1 left-0 text-cta opacity-40 -z-10" viewBox="0 0 100 10" preserveAspectRatio="none">
                     <path d="M0 5 Q 50 10 100 5" stroke="currentColor" strokeWidth="8" fill="none" />
@@ -51,9 +51,7 @@ const Hero: React.FC = () => {
           <div className="lg:w-1/2 relative">
             <AnimatedSection delay={0.2}>
               <div className="relative w-full max-w-md mx-auto aspect-[4/3]">
-                {/* Abstract Decorative Elements */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-accent/20 rounded-full blur-2xl -z-10"></div>
-                <div className="absolute bottom-10 left-10 w-40 h-40 bg-primary/20 rounded-full blur-2xl -z-10"></div>
+                {/* Abstract Decorative Elements Removed */}
                 
                 {/* Main Card */}
                 <Card className="absolute inset-0 z-20 border-t-4 border-t-primary transform rotate-2 hover:rotate-0 transition-transform duration-500 shadow-2xl">
