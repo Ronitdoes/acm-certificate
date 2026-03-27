@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { loginAdmin } from '../services/api';
+import { getCurrentAdmin, loginAdmin, logoutAdmin } from '../services/api';
 
 interface User {
   email: string;
@@ -22,22 +22,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Check localStorage on mount
+  // Restore auth from secure HttpOnly cookie session.
   useEffect(() => {
-    const storedAuth = localStorage.getItem('acm_admin_auth');
-    if (storedAuth) {
+    const restoreSession = async () => {
       try {
-        const authData = JSON.parse(storedAuth);
-        if (authData.token && authData.user) {
-          setIsAuthenticated(true);
-          setUser(authData.user);
-          setToken(authData.token);
-        }
-      } catch (error) {
-        localStorage.removeItem('acm_admin_auth');
+        const me = await getCurrentAdmin();
+        setIsAuthenticated(true);
+        setUser({ email: me.email });
+        // Marker token to keep existing guarded code paths functional when session is cookie-based.
+        setToken('__cookie__');
+      } catch {
+        setIsAuthenticated(false);
+        setUser(null);
+        setToken(null);
+      } finally {
+        setIsLoading(false);
       }
-    }
-    setIsLoading(false);
+    };
+
+    void restoreSession();
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
@@ -47,10 +50,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setIsAuthenticated(true);
       setUser(userData);
       setToken(response.access_token);
-      localStorage.setItem('acm_admin_auth', JSON.stringify({
-        user: userData,
-        token: response.access_token
-      }));
       return true;
     } catch (error) {
       console.error('Login failed:', error);
@@ -59,10 +58,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
+    void logoutAdmin();
     setIsAuthenticated(false);
     setUser(null);
     setToken(null);
-    localStorage.removeItem('acm_admin_auth');
   };
 
   return (

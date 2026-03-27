@@ -21,6 +21,8 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: INIT_SETUP_TOKEN
+        sync: false
       - key: CORS_ORIGINS
         sync: false          # Set to your Vercel URL, e.g. ["https://your-app.vercel.app"]
       - key: SUPABASE_URL

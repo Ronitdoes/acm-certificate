@@ -102,7 +102,7 @@ def init_sample_data():
     print("- Frontend: http://localhost:5173")
     print("- API Docs: http://localhost:8000/docs")
     print(f"- Default Admin Email: {settings.ADMIN_EMAIL}")
-    print(f"- Default Admin Password: {settings.ADMIN_PASSWORD}")
+    print("- Default Admin Password: <hidden>")
     print("\nTest certificate codes:")
     print("- ACM-2024-REACT001")
     print("- ACM-2024-PYDS001")

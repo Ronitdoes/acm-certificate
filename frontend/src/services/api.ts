@@ -47,6 +47,13 @@ export interface AuthResponse {
   expires_in: number;
 }
 
+export interface AuthMeResponse {
+  id: string;
+  email: string;
+  is_active: boolean;
+  created_at: string;
+}
+
 // ============ Helpers ============
 
 // Backend uses snake_case, frontend uses camelCase
@@ -106,6 +113,21 @@ function mapCertificateToApi(cert: CertificateCreateData) {
   };
 }
 
+function buildAuthHeaders(token?: string, includeJson: boolean = false): HeadersInit {
+  const headers: Record<string, string> = {};
+
+  // Cookie-session restores auth without a bearer token after page refresh.
+  if (token && token !== '__cookie__') {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  return headers;
+}
+
 // ============ Auth ============
 
 export async function loginAdmin(email: string, password: string): Promise<AuthResponse> {
@@ -114,6 +136,7 @@ export async function loginAdmin(email: string, password: string): Promise<AuthR
     headers: {
       'Content-Type': 'application/json',
     },
+    credentials: 'include',
     body: JSON.stringify({ email, password }),
   });
 
@@ -130,11 +153,32 @@ export async function registerAdmin(email: string, password: string): Promise<Au
     headers: {
       'Content-Type': 'application/json',
     },
+    credentials: 'include',
     body: JSON.stringify({ email, password }),
   });
 
   if (!response.ok) {
     throw new Error('Registration failed');
+  }
+
+  return response.json();
+}
+
+export async function logoutAdmin(): Promise<void> {
+  await fetch(`${API_BASE_URL}/api/auth/logout`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+}
+
+export async function getCurrentAdmin(token?: string): Promise<AuthMeResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    headers: buildAuthHeaders(token),
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    throw new Error('Not authenticated');
   }
 
   return response.json();
@@ -157,7 +201,9 @@ export async function verifyCertificate(code: string): Promise<CertificateVerify
 }
 
 export async function searchCertificates(email: string): Promise<CertificateVerifyResponse[]> {
-  const response = await fetch(`${API_BASE_URL}/api/certificates/search?email=${encodeURIComponent(email)}`);
+  const response = await fetch(`${API_BASE_URL}/api/certificates/search?email=${encodeURIComponent(email)}`, {
+    credentials: 'include',
+  });
 
   if (!response.ok) {
     throw new Error('Search failed');
@@ -170,15 +216,13 @@ export async function searchCertificates(email: string): Promise<CertificateVeri
 // ============ Certificates (Admin) ============
 
 export async function createCertificate(
-  token: string,
+  token: string | null,
   certificate: CertificateCreateData
 ): Promise<Certificate> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: buildAuthHeaders(token ?? undefined, true),
+    credentials: 'include',
     body: JSON.stringify(mapCertificateToApi(certificate)),
   });
 
@@ -190,13 +234,12 @@ export async function createCertificate(
   return mapCertificateFromApi(data);
 }
 
-export async function getAllCertificates(token: string, skip: number = 0, limit: number = 100): Promise<Certificate[]> {
+export async function getAllCertificates(token: string | null, skip: number = 0, limit: number = 100): Promise<Certificate[]> {
   const response = await fetch(
     `${API_BASE_URL}/api/certificates/admin/all?skip=${skip}&limit=${limit}`,
     {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: buildAuthHeaders(token ?? undefined),
+      credentials: 'include',
     }
   );
 
@@ -208,11 +251,10 @@ export async function getAllCertificates(token: string, skip: number = 0, limit:
   return data.map(mapCertificateFromApi);
 }
 
-export async function getCertificateDetail(token: string, certificateId: string): Promise<Certificate> {
+export async function getCertificateDetail(token: string | null, certificateId: string): Promise<Certificate> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/admin/${certificateId}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -224,16 +266,14 @@ export async function getCertificateDetail(token: string, certificateId: string)
 }
 
 export async function updateCertificate(
-  token: string,
+  token: string | null,
   certificateId: string,
   updates: Partial<Certificate>
 ): Promise<Certificate> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/admin/${certificateId}`, {
     method: 'PATCH',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: buildAuthHeaders(token ?? undefined, true),
+    credentials: 'include',
     body: JSON.stringify(updates),
   });
 
@@ -245,12 +285,11 @@ export async function updateCertificate(
   return mapCertificateFromApi(data);
 }
 
-export async function deleteCertificate(token: string, certificateId: string): Promise<{ success: true; message: string }> {
+export async function deleteCertificate(token: string | null, certificateId: string): Promise<{ success: true; message: string }> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/admin/${certificateId}`, {
     method: 'DELETE',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -261,15 +300,13 @@ export async function deleteCertificate(token: string, certificateId: string): P
 }
 
 export async function bulkCreateCertificates(
-  token: string,
+  token: string | null,
   certificates: Array<CertificateCreateData>
 ): Promise<{ success: boolean; count: number; certificates: Certificate[]; errors: Array<{ row: number; name: string; error: string }> }> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/admin/bulk-create`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: buildAuthHeaders(token ?? undefined, true),
+    credentials: 'include',
     body: JSON.stringify(certificates.map(mapCertificateToApi)),
   });
 
@@ -286,11 +323,10 @@ export async function bulkCreateCertificates(
   };
 }
 
-export async function getCertificateStats(token: string): Promise<{ total_certificates: number }> {
+export async function getCertificateStats(token: string | null): Promise<{ total_certificates: number }> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/admin/stats`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -324,13 +360,11 @@ export async function getWorkshopDetail(workshopId: string): Promise<Workshop> {
 
 // ============ Workshops (Admin) ============
 
-export async function createWorkshop(token: string, workshop: Omit<Workshop, 'id' | 'createdAt'>): Promise<Workshop> {
+export async function createWorkshop(token: string | null, workshop: Omit<Workshop, 'id' | 'createdAt'>): Promise<Workshop> {
   const response = await fetch(`${API_BASE_URL}/api/workshops/`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: buildAuthHeaders(token ?? undefined, true),
+    credentials: 'include',
     body: JSON.stringify(workshop),
   });
 
@@ -342,16 +376,14 @@ export async function createWorkshop(token: string, workshop: Omit<Workshop, 'id
 }
 
 export async function updateWorkshop(
-  token: string,
+  token: string | null,
   workshopId: string,
   updates: Partial<Workshop>
 ): Promise<Workshop> {
   const response = await fetch(`${API_BASE_URL}/api/workshops/${workshopId}`, {
     method: 'PATCH',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: buildAuthHeaders(token ?? undefined, true),
+    credentials: 'include',
     body: JSON.stringify(updates),
   });
 
@@ -362,12 +394,11 @@ export async function updateWorkshop(
   return response.json();
 }
 
-export async function deleteWorkshop(token: string, workshopId: string): Promise<{ success: true; message: string }> {
+export async function deleteWorkshop(token: string | null, workshopId: string): Promise<{ success: true; message: string }> {
   const response = await fetch(`${API_BASE_URL}/api/workshops/${workshopId}`, {
     method: 'DELETE',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -379,15 +410,14 @@ export async function deleteWorkshop(token: string, workshopId: string): Promise
 
 // ============ Event Images ============
 
-export async function uploadEventImage(token: string, eventId: string, file: File): Promise<{ url: string }> {
+export async function uploadEventImage(token: string | null, eventId: string, file: File): Promise<{ url: string }> {
   const formData = new FormData();
   formData.append('file', file);
 
   const response = await fetch(`${API_BASE_URL}/api/events/${eventId}/images`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
     body: formData,
   });
 
@@ -409,12 +439,11 @@ export async function getEventImages(eventId: string): Promise<string[]> {
   return data.images || [];
 }
 
-export async function deleteEventImage(token: string, eventId: string, filename: string): Promise<{ success: boolean }> {
+export async function deleteEventImage(token: string | null, eventId: string, filename: string): Promise<{ success: boolean }> {
   const response = await fetch(`${API_BASE_URL}/api/events/${eventId}/images/${filename}`, {
     method: 'DELETE',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -453,7 +482,7 @@ export async function getEventTemplates(eventId: string): Promise<TemplateRecord
 }
 
 export async function saveEventTemplate(
-  token: string,
+  token: string | null,
   eventId: string,
   data: {
     image_url: string;
@@ -463,10 +492,8 @@ export async function saveEventTemplate(
 ): Promise<TemplateRecord> {
   const response = await fetch(`${API_BASE_URL}/api/events/${eventId}/templates`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: buildAuthHeaders(token ?? undefined, true),
+    credentials: 'include',
     body: JSON.stringify(data),
   });
 
@@ -487,14 +514,13 @@ export interface BulkGenerateResponse {
 }
 
 export async function generateCertificate(
-  token: string,
+  token: string | null,
   certificateId: string,
 ): Promise<{ success: boolean; file_path: string; download_url: string }> {
   const response = await fetch(`${API_BASE_URL}/api/certificates/admin/generate/${certificateId}`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(token ?? undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {
@@ -505,16 +531,15 @@ export async function generateCertificate(
 }
 
 export async function generateWorkshopCertificates(
-  token: string,
+  token: string | null,
   workshopId: string,
 ): Promise<BulkGenerateResponse> {
   const response = await fetch(
     `${API_BASE_URL}/api/certificates/admin/generate-workshop/${workshopId}`,
     {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: buildAuthHeaders(token ?? undefined),
+      credentials: 'include',
     },
   );
 
@@ -526,15 +551,14 @@ export async function generateWorkshopCertificates(
 }
 
 export async function downloadCertificateZip(
-  token: string,
+  token: string | null,
   workshopId: string,
 ): Promise<Blob> {
   const response = await fetch(
     `${API_BASE_URL}/api/certificates/admin/download-zip/${workshopId}`,
     {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: buildAuthHeaders(token ?? undefined),
+      credentials: 'include',
     },
   );
 
@@ -559,7 +583,7 @@ export interface EmailStatusResponse {
 }
 
 export async function sendCertificateEmail(
-  token: string,
+  token: string | null,
   certificateId: string,
   force: boolean = false,
 ): Promise<{ success: boolean; message: string }> {
@@ -567,9 +591,8 @@ export async function sendCertificateEmail(
     `${API_BASE_URL}/api/certificates/admin/send-email/${certificateId}?force=${force}`,
     {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: buildAuthHeaders(token ?? undefined),
+      credentials: 'include',
     },
   );
 
@@ -582,7 +605,7 @@ export async function sendCertificateEmail(
 }
 
 export async function sendWorkshopEmails(
-  token: string,
+  token: string | null,
   workshopId: string,
   force: boolean = false,
   limit?: number,
@@ -596,9 +619,8 @@ export async function sendWorkshopEmails(
     `${API_BASE_URL}/api/certificates/admin/send-workshop-emails/${workshopId}?${params.toString()}`,
     {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: buildAuthHeaders(token ?? undefined),
+      credentials: 'include',
     },
   );
 
@@ -611,15 +633,14 @@ export async function sendWorkshopEmails(
 }
 
 export async function getEmailStatus(
-  token: string,
+  token: string | null,
   workshopId: string,
 ): Promise<EmailStatusResponse> {
   const response = await fetch(
     `${API_BASE_URL}/api/certificates/admin/email-status/${workshopId}`,
     {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: buildAuthHeaders(token ?? undefined),
+      credentials: 'include',
     },
   );
 

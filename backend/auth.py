@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
 import bcrypt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer
 from config import settings
 from sqlalchemy.orm import Session
@@ -10,7 +10,7 @@ from database import get_db
 from models import Admin
 
 # Security scheme
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 
 def hash_password(password: str) -> str:
@@ -80,11 +80,22 @@ def verify_token(token: str) -> dict:
 
 
 async def get_current_admin(
+    request: Request,
     credentials = Depends(security),
     db: Session = Depends(get_db),
 ) -> Admin:
     """Get current authenticated admin"""
-    token = credentials.credentials
+    token = None
+    if credentials:
+        token = credentials.credentials
+    else:
+        token = request.cookies.get("access_token")
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
     
     try:
         payload = jwt.decode(

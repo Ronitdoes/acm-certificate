@@ -1,6 +1,7 @@
 from typing import List, Union
 import json
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     # Admin
     ADMIN_EMAIL: str = "admin@acmclub.com"
     ADMIN_PASSWORD: str = "admin123"
+    INIT_SETUP_TOKEN: str = ""
 
     # CORS accepts a JSON array string or a Python list.
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:5173", "http://localhost:3000"]
@@ -56,6 +58,32 @@ class Settings(BaseSettings):
 
     # Frontend URL for verification links in emails
     FRONTEND_VERIFY_URL: str = "http://localhost:5173/verify"
+
+    @model_validator(mode="after")
+    def validate_production_security(self):
+        if self.ENV.lower() != "production":
+            return self
+
+        weak_secret = (
+            not self.SECRET_KEY
+            or self.SECRET_KEY == "your-secret-key-here-change-in-production"
+            or len(self.SECRET_KEY) < 32
+        )
+        if weak_secret:
+            raise ValueError(
+                "In production, SECRET_KEY must be set and at least 32 characters long."
+            )
+
+        if self.ADMIN_PASSWORD == "admin123":
+            raise ValueError("In production, ADMIN_PASSWORD must not use default value.")
+
+        origins = self.cors_origins_list
+        if not origins or "*" in origins:
+            raise ValueError(
+                "In production, CORS_ORIGINS must be a non-empty allowlist and cannot contain '*'."
+            )
+
+        return self
 
     class Config:
         env_file = ".env"

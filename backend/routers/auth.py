@@ -1,20 +1,57 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 from datetime import timedelta
 
 from database import get_db
 from schemas import AdminLogin, AdminCreate, TokenResponse, AdminResponse
-from auth import create_access_token, authenticate_admin, hash_password
+from auth import create_access_token, authenticate_admin, get_current_admin
 from crud import create_admin, get_admin_by_email
 from config import settings
+from models import Admin
+from security import SimpleRateLimiter
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+login_limiter = SimpleRateLimiter(max_requests=10, window_seconds=60)
+
+
+def _set_auth_cookie(response: Response, token: str):
+    is_secure = settings.ENV.lower() == "production"
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        secure=is_secure,
+        samesite="strict",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+
+
+def _clear_auth_cookie(response: Response):
+    response.delete_cookie(key="access_token", path="/")
 
 
 @router.post("/register", response_model=AdminResponse)
-def register(admin_data: AdminCreate, db: Session = Depends(get_db)):
+def register(
+    admin_data: AdminCreate,
+    db: Session = Depends(get_db),
+    x_setup_token: str | None = Header(default=None),
+):
     """Register a new admin (only allowed for initial setup)"""
-    # In production, you might want to restrict this or require validation
+    admin_count = db.query(Admin).count()
+    if admin_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin registration is closed",
+        )
+
+    if settings.ENV.lower() == "production":
+        if not settings.INIT_SETUP_TOKEN or x_setup_token != settings.INIT_SETUP_TOKEN:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Not found",
+            )
+
     existing_admin = get_admin_by_email(db, admin_data.email)
     if existing_admin:
         raise HTTPException(
@@ -27,8 +64,20 @@ def register(admin_data: AdminCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(credentials: AdminLogin, db: Session = Depends(get_db)):
+def login(
+    credentials: AdminLogin,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     """Login admin and get access token"""
+    client_key = request.client.host if request.client else "unknown"
+    if not login_limiter.allow(client_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please try again later.",
+        )
+
     admin = authenticate_admin(db, credentials.email, credentials.password)
     if not admin:
         raise HTTPException(
@@ -42,6 +91,7 @@ def login(credentials: AdminLogin, db: Session = Depends(get_db)):
     access_token = create_access_token(
         data={"sub": admin.email}, expires_delta=access_token_expires
     )
+    _set_auth_cookie(response, access_token)
     
     return {
         "access_token": access_token,
@@ -51,8 +101,24 @@ def login(credentials: AdminLogin, db: Session = Depends(get_db)):
 
 
 @router.post("/init-admin")
-def init_admin(db: Session = Depends(get_db)):
+def init_admin(
+    db: Session = Depends(get_db),
+    x_setup_token: str | None = Header(default=None),
+):
     """Initialize default admin (only run once)"""
+    if settings.ENV.lower() == "production":
+        if not settings.INIT_SETUP_TOKEN or x_setup_token != settings.INIT_SETUP_TOKEN:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Not found",
+            )
+
+    if db.query(Admin).count() > 0:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin initialization is disabled after setup",
+        )
+
     existing_admin = get_admin_by_email(db, settings.ADMIN_EMAIL)
     if existing_admin:
         raise HTTPException(
@@ -66,3 +132,16 @@ def init_admin(db: Session = Depends(get_db)):
         "message": "Admin initialized successfully",
         "admin": AdminResponse.from_orm(admin),
     }
+
+
+@router.post("/logout")
+def logout(response: Response):
+    """Clear auth cookie."""
+    _clear_auth_cookie(response)
+    return {"success": True, "message": "Logged out"}
+
+
+@router.get("/me", response_model=AdminResponse)
+def get_me(current_admin: Admin = Depends(get_current_admin)):
+    """Return current authenticated admin profile."""
+    return current_admin

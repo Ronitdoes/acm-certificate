@@ -1,10 +1,13 @@
 """Image upload / list / delete endpoints for certificate templates per event."""
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from models import Admin
 from auth import get_current_admin
 from storage import upload_image, list_images, delete_image
 
 router = APIRouter(prefix="/api/events", tags=["images"])
+logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp", "image/jpg"}
@@ -32,10 +35,11 @@ async def upload_event_image(
 
     try:
         url = upload_image(event_id, contents, file.filename or "image.png", file.content_type)
-    except Exception as e:
+    except Exception:
+        logger.exception("Failed to upload image for event %s", event_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to upload image: {str(e)}",
+            detail="Failed to upload image",
         )
 
     return {"url": url}

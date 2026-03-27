@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy.orm import Session
 
 from models import Certificate, CertificateTemplate, Workshop
+from security import is_safe_template_url
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +143,9 @@ def _render_certificate(
     tpl: CertificateTemplate,
 ) -> str:
     """Download template image, draw text, save PNG, update DB."""
+    if not is_safe_template_url(tpl.image_url):
+        raise ValueError("Template image URL is unsafe")
+
     # 1 – Download template image
     with httpx.Client(timeout=30) as client:
         resp = client.get(tpl.image_url)

@@ -96,7 +96,7 @@ python main.py
    
    SECRET_KEY=your-secret-key-here
    ADMIN_EMAIL=admin@acmclub.com
-   ADMIN_PASSWORD=admin123
+   ADMIN_PASSWORD=<set-a-strong-unique-password>
    ```
 
 5. **Initialize database**
@@ -114,9 +114,9 @@ python main.py
 ## API Endpoints
 
 ### Authentication
-- `POST /api/auth/register` - Register admin
+- `POST /api/auth/register` - Register admin (setup only; disabled after first admin and restricted in production)
 - `POST /api/auth/login` - Login and get token
-- `POST /api/auth/init-admin` - Initialize default admin
+- `POST /api/auth/init-admin` - Initialize default admin (setup only; restricted and one-time)
 
 ### Certificates (Public)
 - `GET /api/certificates/verify/{code}` - Verify certificate by code
@@ -189,7 +189,7 @@ The API uses JWT (JSON Web Tokens) for authentication:
    ```bash
    curl -X POST http://localhost:8000/api/auth/login \
      -H "Content-Type: application/json" \
-     -d '{"email":"admin@acmclub.com","password":"admin123"}'
+       -d '{"email":"admin@acmclub.com","password":"<your-strong-password>"}'
    ```
 
 2. Use token in requests:

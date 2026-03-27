@@ -75,8 +75,8 @@ Add these **Environment Variables** in the Render dashboard:
 | `ALGORITHM`                 | `HS256`                                                |                                                 |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `30`                                                 |                                                 |
 | `ADMIN_EMAIL`               | your admin email                                       | Seeded on first boot                            |
-| `ADMIN_PASSWORD`            | strong password                                        | Change from the default `admin123`              |
-| `CORS_ORIGINS`              | `["https://your-app.vercel.app"]`                      | Fill in after Step 4; temporarily use `["*"]`   |
+| `ADMIN_PASSWORD`            | strong password                                        | Must be unique and high-entropy                 |
+| `CORS_ORIGINS`              | `["https://your-app.vercel.app"]`                      | Never use wildcard origins in production         |
 | `SUPABASE_URL`              | `https://xxx.supabase.co`                              | Supabase → Settings → API → Project URL         |
 | `SUPABASE_SERVICE_KEY`      | `sb_secret_...`                                        | Supabase → Settings → API → service_role key    |
 | `ENV`                       | `production`                                           |                                                 |

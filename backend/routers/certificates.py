@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -34,20 +34,33 @@ from services.certificate_service import (
 )
 from services.zip_service import create_certificates_zip
 from services.email_service import send_certificate_email, send_bulk_certificate_emails
+from security import SimpleRateLimiter
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/certificates", tags=["certificates"])
+verify_limiter = SimpleRateLimiter(max_requests=120, window_seconds=60)
 
 
 # ============ Public Routes ============
 
 @router.get("/verify/{code}", response_model=CertificateVerifyResponse)
-def verify_certificate(code: str, db: Session = Depends(get_db)):
+def verify_certificate(
+    code: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     """
     Verify a certificate by code (public endpoint)
     Returns only public information
     """
+    client_key = request.client.host if request.client else "unknown"
+    if not verify_limiter.allow(f"verify:{client_key}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many verification requests. Please try again later.",
+        )
+
     certificate = get_certificate_by_code(db, code.upper())
     if not certificate:
         raise HTTPException(
@@ -84,11 +97,11 @@ def verify_certificate(code: str, db: Session = Depends(get_db)):
 @router.get("/search", response_model=list[CertificateVerifyResponse])
 def search_certificates(
     email: str = Query(..., description="Email to search"),
+    current_admin: Admin = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     """
-    Search certificates by email (public endpoint)
-    Returns only public information
+    Search certificates by email (admin only)
     """
     certificates = get_certificates_by_email(db, email)
     return certificates

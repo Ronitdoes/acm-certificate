@@ -5,6 +5,7 @@ from models import Admin, CertificateTemplate
 from schemas import TemplateCreate, TemplateUpdate, TemplateResponse
 from auth import get_current_admin
 from database import get_db
+from security import is_safe_template_url
 
 router = APIRouter(prefix="/api/events", tags=["templates"])
 
@@ -28,6 +29,12 @@ def save_template(
     db: Session = Depends(get_db),
 ):
     """Create or update a template for a given image URL + event."""
+    if not is_safe_template_url(data.image_url):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or unsafe template image URL",
+        )
+
     # Upsert: if a template with this event + image_url already exists, update it
     existing = (
         db.query(CertificateTemplate)

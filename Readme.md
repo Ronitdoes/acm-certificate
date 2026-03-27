@@ -98,7 +98,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 
 # Admin User (for initial setup)
 ADMIN_EMAIL=admin@acmclub.com
-ADMIN_PASSWORD=admin123
+ADMIN_PASSWORD=<set-a-strong-unique-password>
 
 # Email Configuration (SMTP)
 EMAIL_HOST=smtp.gmail.com
