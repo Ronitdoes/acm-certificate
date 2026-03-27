@@ -25,8 +25,8 @@ interface CertificateTemplateEditorProps {
   token?: string | null;
 }
 
-const DEFAULT_NAME_POS: PlaceholderPosition = { x: 50, y: 45, fontSize: 24, fontFamily: 'Arial', alignment: 'center', color: '#1a1a2e' };
-const DEFAULT_CODE_POS: PlaceholderPosition = { x: 50, y: 70, fontSize: 16, fontFamily: 'Courier New', alignment: 'center', color: '#333333' };
+const DEFAULT_NAME_POS: PlaceholderPosition = { x: 50, y: 45, fontSize: 24, fontFamily: 'Inter', alignment: 'center', color: '#1a1a2e' };
+const DEFAULT_CODE_POS: PlaceholderPosition = { x: 50, y: 70, fontSize: 16, fontFamily: 'Inter', alignment: 'center', color: '#333333' };
 
 const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   onTemplateChange,
@@ -384,7 +384,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
             onChange={(e) => setData((prev) => ({ ...prev, fontFamily: e.target.value }))}
             className="w-full bg-slate-700 text-xs text-slate-200 rounded px-2 py-1.5 border border-slate-600 focus:border-emerald-500 outline-none"
           >
-            {['Arial', 'Courier New', 'Times New Roman', 'Roboto', 'Inter'].map(f => (
+            {['Inter', 'Arial', 'Courier New', 'Times New Roman', 'Roboto'].map(f => (
               <option key={f} value={f}>{f}</option>
             ))}
           </select>
