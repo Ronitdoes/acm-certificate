@@ -257,7 +257,7 @@ def generate_certificate(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Certificate not found",
         )
-    result = generate_single_certificate(db, certificate_id)
+    result = generate_single_certificate(db, certificate_id, force=True)
     if not result:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -277,7 +277,7 @@ def bulk_generate_certificates(
     Generate all pending certificates for a workshop (admin only).
     Runs synchronously for reliability.
     """
-    result = generate_certificates_for_workshop(db, workshop_id)
+    result = generate_certificates_for_workshop(db, workshop_id, force=True)
     return BulkGenerateResponse(**result)
 
 

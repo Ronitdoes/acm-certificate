@@ -173,15 +173,25 @@ class PlaceholderPosition(BaseModel):
     color: str = "#000000"
 
 
+class QRPosition(BaseModel):
+    enabled: bool = False
+    x: float = 50
+    y: float = 85
+    size: float = 80
+    color: str = "#000000"
+
+
 class TemplateCreate(BaseModel):
     image_url: str
     name_placeholder: PlaceholderPosition = PlaceholderPosition()
     code_placeholder: PlaceholderPosition = PlaceholderPosition(x=50, y=70, fontSize=16, fontFamily="Courier New", color="#333333")
+    qr_position: QRPosition = QRPosition()
 
 
 class TemplateUpdate(BaseModel):
     name_placeholder: Optional[PlaceholderPosition] = None
     code_placeholder: Optional[PlaceholderPosition] = None
+    qr_position: Optional[QRPosition] = None
 
 
 class TemplateResponse(BaseModel):
@@ -200,6 +210,12 @@ class TemplateResponse(BaseModel):
     code_font_family: str = "Courier New"
     code_alignment: str = "center"
     code_color: str = "#333333"
+    
+    qr_enabled: bool = False
+    qr_x: float = 50
+    qr_y: float = 85
+    qr_size: float = 80
+    qr_color: str = "#000000"
 
     class Config:
         from_attributes = True

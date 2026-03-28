@@ -57,6 +57,13 @@ def upgrade_schema():
         ("certificate_templates", "code_alignment", "ALTER TABLE certificate_templates ADD COLUMN code_alignment VARCHAR NOT NULL DEFAULT 'center'"),
         ("certificate_templates", "code_color", "ALTER TABLE certificate_templates ADD COLUMN code_color VARCHAR NOT NULL DEFAULT '#333333'"),
         
+        # certificate_templates – qr code
+        ("certificate_templates", "qr_enabled", "ALTER TABLE certificate_templates ADD COLUMN qr_enabled BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("certificate_templates", "qr_x", "ALTER TABLE certificate_templates ADD COLUMN qr_x FLOAT NOT NULL DEFAULT 50"),
+        ("certificate_templates", "qr_y", "ALTER TABLE certificate_templates ADD COLUMN qr_y FLOAT NOT NULL DEFAULT 85"),
+        ("certificate_templates", "qr_size", "ALTER TABLE certificate_templates ADD COLUMN qr_size FLOAT NOT NULL DEFAULT 80"),
+        ("certificate_templates", "qr_color", "ALTER TABLE certificate_templates ADD COLUMN qr_color VARCHAR NOT NULL DEFAULT '#000000'"),
+        
         # certificates – email tracking
         ("certificates", "email_status", "ALTER TABLE certificates ADD COLUMN email_status VARCHAR NOT NULL DEFAULT 'NOT_SENT'"),
         ("certificates", "email_sent_at", "ALTER TABLE certificates ADD COLUMN email_sent_at TIMESTAMP"),

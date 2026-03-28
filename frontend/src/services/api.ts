@@ -471,6 +471,11 @@ export interface TemplateRecord {
   code_font_family: string;
   code_alignment: string;
   code_color: string;
+  qr_enabled: boolean;
+  qr_x: number;
+  qr_y: number;
+  qr_size: number;
+  qr_color: string;
 }
 
 export async function getEventTemplates(eventId: string): Promise<TemplateRecord[]> {
@@ -488,6 +493,7 @@ export async function saveEventTemplate(
     image_url: string;
     name_placeholder: { x: number; y: number; fontSize: number; fontFamily?: string; alignment?: string; color?: string };
     code_placeholder: { x: number; y: number; fontSize: number; fontFamily?: string; alignment?: string; color?: string };
+    qr_position?: { enabled: boolean; x: number; y: number; size: number; color?: string };
   },
 ): Promise<TemplateRecord> {
   const response = await fetch(`${API_BASE_URL}/api/events/${eventId}/templates`, {

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Upload, X, Image as ImageIcon, RotateCcw, Move, Type, Plus, Loader, Check, Save, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+import { Upload, X, Image as ImageIcon, RotateCcw, Move, Type, Plus, Loader, Check, Save, AlignLeft, AlignCenter, AlignRight, QrCode } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getEventImages, uploadEventImage, getEventTemplates, saveEventTemplate, TemplateRecord } from '../../services/api';
 
@@ -16,6 +16,7 @@ export interface TemplateData {
   image: string;
   namePlaceholder: PlaceholderPosition;
   codePlaceholder: PlaceholderPosition;
+  qrPlaceholder?: { enabled: boolean; x: number; y: number; size: number; color: string; };
 }
 
 interface CertificateTemplateEditorProps {
@@ -29,6 +30,7 @@ interface CertificateTemplateEditorProps {
 
 const DEFAULT_NAME_POS: PlaceholderPosition = { x: 50, y: 45, fontSize: 24, fontFamily: 'Inter', alignment: 'center', color: '#1a1a2e' };
 const DEFAULT_CODE_POS: PlaceholderPosition = { x: 50, y: 70, fontSize: 16, fontFamily: 'Inter', alignment: 'center', color: '#333333' };
+const DEFAULT_QR_POS = { enabled: false, x: 50, y: 85, size: 80, color: '#000000' };
 
 const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   onTemplateChange,
@@ -42,7 +44,8 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [namePlaceholder, setNamePlaceholder] = useState<PlaceholderPosition>({ ...DEFAULT_NAME_POS });
   const [codePlaceholder, setCodePlaceholder] = useState<PlaceholderPosition>({ ...DEFAULT_CODE_POS });
-  const [activeDrag, setActiveDrag] = useState<'name' | 'code' | null>(null);
+  const [qrPlaceholder, setQrPlaceholder] = useState({ ...DEFAULT_QR_POS });
+  const [activeDrag, setActiveDrag] = useState<'name' | 'code' | 'qr' | null>(null);
   const [showControls, setShowControls] = useState(true);
   const [naturalImageSize, setNaturalImageSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -141,7 +144,8 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
     setSelectedImageUrl(null);
     setNamePlaceholder({ ...DEFAULT_NAME_POS });
     setCodePlaceholder({ ...DEFAULT_CODE_POS });
-    onTemplateChange({ image: '', namePlaceholder: DEFAULT_NAME_POS, codePlaceholder: DEFAULT_CODE_POS });
+    setQrPlaceholder({ ...DEFAULT_QR_POS });
+    onTemplateChange({ image: '', namePlaceholder: DEFAULT_NAME_POS, codePlaceholder: DEFAULT_CODE_POS, qrPlaceholder: DEFAULT_QR_POS });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
@@ -152,10 +156,11 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
         image: preview,
         namePlaceholder,
         codePlaceholder,
+        qrPlaceholder,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, namePlaceholder, codePlaceholder]);
+  }, [preview, namePlaceholder, codePlaceholder, qrPlaceholder]);
 
   // Handle global mouse move/up when dragging
   useEffect(() => {
@@ -176,8 +181,8 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
       x = Math.max(0, Math.min(100, x));
       y = Math.max(0, Math.min(100, y));
 
-      const updateFn = activeDrag === 'name' ? setNamePlaceholder : setCodePlaceholder;
-      updateFn((prev) => ({ ...prev, x, y }));
+      const updateFn = activeDrag === 'name' ? setNamePlaceholder : activeDrag === 'code' ? setCodePlaceholder : setQrPlaceholder;
+      updateFn((prev) => ({ ...prev, x, y } as any));
     };
 
     const handleWindowUp = () => {
@@ -198,7 +203,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   }, [activeDrag]);
 
   const handleMouseDown = useCallback(
-    (type: 'name' | 'code') => (e: React.MouseEvent | React.TouchEvent) => {
+    (type: 'name' | 'code' | 'qr') => (e: React.MouseEvent | React.TouchEvent) => {
       e.preventDefault(); // Prevent scrolling on touch
       e.stopPropagation();
       setActiveDrag(type);
@@ -223,6 +228,9 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
             x: codePlaceholder.x, y: codePlaceholder.y, fontSize: codePlaceholder.fontSize,
             fontFamily: codePlaceholder.fontFamily, alignment: codePlaceholder.alignment, color: codePlaceholder.color,
           },
+          qr_position: {
+            enabled: qrPlaceholder.enabled, x: qrPlaceholder.x, y: qrPlaceholder.y, size: qrPlaceholder.size, color: qrPlaceholder.color,
+          }
         });
         // Update local cache
         setTemplateRecords((prev) => {
@@ -238,7 +246,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
     }, 500); // Reduced debounce to 500ms
     return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [namePlaceholder, codePlaceholder, selectedImageUrl, eventId, token]);
+  }, [namePlaceholder, codePlaceholder, qrPlaceholder, selectedImageUrl, eventId, token]);
 
   // ---- Gallery: select existing image ----
   const selectGalleryImage = (url: string) => {
@@ -259,9 +267,17 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
         alignment: saved.code_alignment || 'center',
         color: saved.code_color || '#333333',
       });
+      setQrPlaceholder({
+        enabled: saved.qr_enabled || false,
+        x: saved.qr_x ?? 50,
+        y: saved.qr_y ?? 85,
+        size: saved.qr_size ?? 80,
+        color: saved.qr_color || '#000000',
+      });
     } else {
       setNamePlaceholder({ ...DEFAULT_NAME_POS });
       setCodePlaceholder({ ...DEFAULT_CODE_POS });
+      setQrPlaceholder({ ...DEFAULT_QR_POS });
     }
   };
 
@@ -308,6 +324,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
       setPreview(base64);
       setNamePlaceholder({ ...DEFAULT_NAME_POS });
       setCodePlaceholder({ ...DEFAULT_CODE_POS });
+      setQrPlaceholder({ ...DEFAULT_QR_POS });
     };
     reader.readAsDataURL(file);
   };
@@ -340,13 +357,14 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   const clearImage = () => {
     setPreview(null);
     setSelectedImageUrl(null);
-    onTemplateChange({ image: '', namePlaceholder: DEFAULT_NAME_POS, codePlaceholder: DEFAULT_CODE_POS });
+    onTemplateChange({ image: '', namePlaceholder: DEFAULT_NAME_POS, codePlaceholder: DEFAULT_CODE_POS, qrPlaceholder: DEFAULT_QR_POS });
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const resetPositions = () => {
     setNamePlaceholder({ ...DEFAULT_NAME_POS });
     setCodePlaceholder({ ...DEFAULT_CODE_POS });
+    setQrPlaceholder({ ...DEFAULT_QR_POS });
   };
 
   // Compute the display font size scaled to match how the backend renders.
@@ -364,6 +382,15 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   };
 
   // ---- Placeholder Pill component (WYSIWYG style) ----
+  const getTransform = (align: string) => {
+    switch (align) {
+      case 'left': return 'translate(0, -50%)';
+      case 'right': return 'translate(-100%, -50%)';
+      case 'center':
+      default: return 'translate(-50%, -50%)';
+    }
+  };
+
   const PlaceholderPill: React.FC<{
     type: 'name' | 'code';
     position: PlaceholderPosition;
@@ -374,11 +401,12 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
     <div
       onMouseDown={handleMouseDown(type)}
       onTouchStart={handleMouseDown(type)}
-      className="absolute select-none"
+      className="absolute select-none group"
       style={{
         left: `${position.x}%`,
         top: `${position.y}%`,
-        transform: 'translate(-50%, -50%)',
+        transform: getTransform(position.alignment),
+        textAlign: position.alignment as any,
         zIndex: activeDrag === type ? 30 : 20,
         cursor: activeDrag === type ? 'grabbing' : 'grab',
       }}
@@ -412,6 +440,41 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
       </div>
     </div>
   );
+
+  const QrPillRenderer = () => {
+    if (!qrPlaceholder.enabled) return null;
+    const scaledSize = getScaledFontSize(qrPlaceholder.size) * 1.5; // roughly scale it up
+    return (
+      <div
+        onMouseDown={handleMouseDown('qr')}
+        onTouchStart={handleMouseDown('qr')}
+        className="absolute select-none flex items-center justify-center bg-transparent rounded-sm"
+        style={{
+          left: `${qrPlaceholder.x}%`,
+          top: `${qrPlaceholder.y}%`,
+          width: scaledSize,
+          height: scaledSize,
+          transform: 'translate(-50%, -50%)',
+          zIndex: activeDrag === 'qr' ? 30 : 20,
+          cursor: activeDrag === 'qr' ? 'grabbing' : 'grab',
+          borderColor: qrPlaceholder.color,
+          boxShadow: activeDrag === 'qr' ? `0 0 12px ${qrPlaceholder.color}80` : 'none',
+        }}
+      >
+         <QrCode size={Math.max(10, scaledSize * 0.7)} color={qrPlaceholder.color} />
+         <div
+            className="absolute -top-4 left-1/2 -translate-x-1/2 text-[9px] font-mono font-bold whitespace-nowrap rounded px-1.5 py-0.5"
+            style={{
+              backgroundColor: '#000000cc',
+              color: '#fff',
+              opacity: activeDrag === 'qr' ? 1 : 0.85,
+            }}
+          >
+            QR CODE
+          </div>
+      </div>
+    );
+  };
 
   // Helper to render controls for a placeholder
   const renderControls = (
@@ -689,6 +752,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
                 label="CODE"
                 sampleText={certificateCode?.trim() || 'ACM-2026-XXXX'}
               />
+              <QrPillRenderer />
 
               <button
                 type="button"
@@ -732,6 +796,47 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
                       {/* Using the new renderControls helper */}
                       {renderControls('name', namePlaceholder, setNamePlaceholder, 'violet', 'Name')}
                       {renderControls('code', codePlaceholder, setCodePlaceholder, 'amber', 'Code')}
+                      
+                      {/* QR Code Settings */}
+                      <div className="space-y-3 pb-4 border-b border-slate-700/50 last:border-0 relative">
+                        <div className="flex items-center gap-2 justify-between">
+                            <div className="flex items-center gap-2">
+                                <div className={`w-3 h-3 rounded-full bg-blue-500 flex-shrink-0`} />
+                                <span className={`text-xs font-bold text-blue-300 uppercase tracking-wider`}>QR Code Location</span>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                              <input type="checkbox" className="sr-only peer" checked={qrPlaceholder.enabled} onChange={e => setQrPlaceholder(prev => ({...prev, enabled: e.target.checked}))} />
+                              <div className="w-9 h-5 bg-slate-600 rounded-full peer peer-checked:bg-blue-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full"></div>
+                            </label>
+                        </div>
+                        {qrPlaceholder.enabled && (
+                            <div className="space-y-3 mt-2">
+                                <div className="flex items-center gap-3">
+                                    <label className="text-xs text-slate-400 w-16 flex-shrink-0">Size</label>
+                                    <input
+                                        type="range"
+                                        min={10} max={200}
+                                        value={qrPlaceholder.size}
+                                        onChange={(e) => setQrPlaceholder((prev) => ({ ...prev, size: parseInt(e.target.value) }))}
+                                        className={`flex-1 h-1.5 bg-slate-700 rounded-full appearance-none cursor-pointer accent-blue-500`}
+                                    />
+                                    <span className="text-xs font-mono text-blue-300 w-8 text-right">{qrPlaceholder.size}</span>
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] text-slate-400 mb-1">Color</label>
+                                    <div className="flex items-center gap-2 bg-slate-700 rounded px-2 py-1 border border-slate-600 w-fit">
+                                        <input
+                                            type="color"
+                                            value={qrPlaceholder.color || '#000000'}
+                                            onChange={(e) => setQrPlaceholder((prev) => ({ ...prev, color: e.target.value }))}
+                                            className="w-6 h-6 bg-transparent border-0 p-0 cursor-pointer"
+                                        />
+                                        <span className="text-[10px] font-mono text-slate-300">{qrPlaceholder.color}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                      </div>
 
                       {/* Reset button */}
                       <button

@@ -7,8 +7,10 @@ from pathlib import Path
 
 import httpx
 from PIL import Image, ImageDraw, ImageFont
+import qrcode
 from sqlalchemy.orm import Session
 
+from config import settings
 from models import Certificate, CertificateTemplate, Workshop
 from security import is_safe_template_url
 
@@ -93,7 +95,7 @@ def _alignment_anchor(alignment: str) -> str:
 # Single certificate generation
 # ---------------------------------------------------------------------------
 
-def generate_single_certificate(db: Session, certificate_id: str) -> str | None:
+def generate_single_certificate(db: Session, certificate_id: str, force: bool = False) -> str | None:
     """
     Generate a PNG for one certificate.
 
@@ -105,7 +107,7 @@ def generate_single_certificate(db: Session, certificate_id: str) -> str | None:
         return None
 
     # Already generated?
-    if cert.status == "GENERATED" and cert.file_path:
+    if not force and cert.status == "GENERATED" and cert.file_path:
         full = MEDIA_DIR / cert.file_path
         if full.exists():
             return cert.file_path
@@ -182,6 +184,47 @@ def _render_certificate(
         anchor=_alignment_anchor(tpl.code_alignment),
     )
 
+    # 3.5 – Draw QR Code
+    if getattr(tpl, "qr_enabled", False):
+        try:
+            from services.email_service import _verification_url
+
+            qr_url = _verification_url(cert)
+            logger.info("QR code URL for %s: %s", cert.code, qr_url)
+
+            # Parse hex color string to RGB tuple (qrcode library needs this for transparency)
+            hex_color = (tpl.qr_color or "#000000").lstrip("#")
+            if len(hex_color) == 3:
+                hex_color = "".join(c * 2 for c in hex_color)
+            fill_rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+
+            qr = qrcode.QRCode(
+                version=1,
+                error_correction=qrcode.constants.ERROR_CORRECT_H,
+                box_size=10,
+                border=4,  # Standard quiet zone for reliable scanning
+            )
+            qr.add_data(qr_url)
+            qr.make(fit=True)
+
+            # Generate with white background for maximum scanner contrast
+            qr_img = qr.make_image(fill_color=fill_rgb, back_color=(255, 255, 255)).convert("RGBA")
+
+            qr_side = max(60, int(tpl.qr_size * scale_factor * 1.5))
+            qr_img = qr_img.resize((qr_side, qr_side), Image.Resampling.NEAREST)
+
+            qr_x_px = int((tpl.qr_x / 100) * w - qr_side / 2)
+            qr_y_px = int((tpl.qr_y / 100) * h - qr_side / 2)
+
+            # Clamp to image bounds
+            qr_x_px = max(0, min(qr_x_px, w - qr_side))
+            qr_y_px = max(0, min(qr_y_px, h - qr_side))
+
+            img.paste(qr_img, (qr_x_px, qr_y_px))
+            logger.info("QR pasted at (%d, %d) size=%d", qr_x_px, qr_y_px, qr_side)
+        except Exception as e:
+            logger.error("Failed to generate/draw QR code: %s", e, exc_info=True)
+
     # 4 – Save
     CERTIFICATES_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"{cert.code}.png"
@@ -204,10 +247,10 @@ def _render_certificate(
 # ---------------------------------------------------------------------------
 
 def generate_certificates_for_workshop(
-    db: Session, workshop_id: str
+    db: Session, workshop_id: str, force: bool = False
 ) -> dict:
     """
-    Generate certificates for all PENDING certs in a workshop.
+    Generate certificates for all PENDING (or all if force) certs in a workshop.
 
     Returns {total, generated, skipped, failed}.
     """
@@ -227,13 +270,13 @@ def generate_certificates_for_workshop(
     failed = 0
 
     for cert in certs:
-        if cert.status == "GENERATED" and cert.file_path:
+        if not force and cert.status == "GENERATED" and cert.file_path:
             full = MEDIA_DIR / cert.file_path
             if full.exists():
                 skipped += 1
                 continue
 
-        result = generate_single_certificate(db, cert.id)
+        result = generate_single_certificate(db, cert.id, force=True)
         if result:
             generated += 1
         else:

@@ -117,6 +117,13 @@ class CertificateTemplate(Base):
     code_alignment = Column(String, nullable=False, default="center")
     code_color = Column(String, nullable=False, default="#333333")
 
+    # QR Code position
+    qr_enabled = Column(Boolean, nullable=False, default=False)
+    qr_x = Column(Float, nullable=False, default=50)
+    qr_y = Column(Float, nullable=False, default=85)
+    qr_size = Column(Float, nullable=False, default=80)
+    qr_color = Column(String, nullable=False, default="#000000")
+
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

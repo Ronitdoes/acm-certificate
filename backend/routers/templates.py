@@ -58,6 +58,11 @@ def save_template(
         existing.code_font_family = data.code_placeholder.fontFamily
         existing.code_alignment = data.code_placeholder.alignment
         existing.code_color = data.code_placeholder.color
+        existing.qr_enabled = data.qr_position.enabled
+        existing.qr_x = data.qr_position.x
+        existing.qr_y = data.qr_position.y
+        existing.qr_size = data.qr_position.size
+        existing.qr_color = data.qr_position.color
         db.commit()
         db.refresh(existing)
         return existing
@@ -77,6 +82,11 @@ def save_template(
         code_font_family=data.code_placeholder.fontFamily,
         code_alignment=data.code_placeholder.alignment,
         code_color=data.code_placeholder.color,
+        qr_enabled=data.qr_position.enabled,
+        qr_x=data.qr_position.x,
+        qr_y=data.qr_position.y,
+        qr_size=data.qr_position.size,
+        qr_color=data.qr_position.color,
     )
     db.add(template)
     db.commit()
