@@ -207,8 +207,8 @@ def _render_certificate(
             qr.add_data(qr_url)
             qr.make(fit=True)
 
-            # Generate with white background for maximum scanner contrast
-            qr_img = qr.make_image(fill_color=fill_rgb, back_color=(255, 255, 255)).convert("RGBA")
+            # Generate with background set to transparent
+            qr_img = qr.make_image(fill_color=fill_rgb, back_color="transparent").convert("RGBA")
 
             qr_side = max(60, int(tpl.qr_size * scale_factor * 1.5))
             qr_img = qr_img.resize((qr_side, qr_side), Image.Resampling.NEAREST)
@@ -220,7 +220,8 @@ def _render_certificate(
             qr_x_px = max(0, min(qr_x_px, w - qr_side))
             qr_y_px = max(0, min(qr_y_px, h - qr_side))
 
-            img.paste(qr_img, (qr_x_px, qr_y_px))
+            # Use qr_img as mask for transparent background
+            img.paste(qr_img, (qr_x_px, qr_y_px), mask=qr_img)
             logger.info("QR pasted at (%d, %d) size=%d", qr_x_px, qr_y_px, qr_side)
         except Exception as e:
             logger.error("Failed to generate/draw QR code: %s", e, exc_info=True)
