@@ -23,6 +23,8 @@ interface CertificateTemplateEditorProps {
   currentImage?: string;
   eventId?: string;  // workshop/event ID — when set, fetch images from storage
   token?: string | null;
+  recipientName?: string;  // live name from form input
+  certificateCode?: string;  // live code from form input
 }
 
 const DEFAULT_NAME_POS: PlaceholderPosition = { x: 50, y: 45, fontSize: 24, fontFamily: 'Inter', alignment: 'center', color: '#1a1a2e' };
@@ -33,6 +35,8 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   currentImage,
   eventId,
   token,
+  recipientName,
+  certificateCode,
 }) => {
   const [preview, setPreview] = useState<string | null>(currentImage || null);
   const [isDragging, setIsDragging] = useState(false);
@@ -40,6 +44,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   const [codePlaceholder, setCodePlaceholder] = useState<PlaceholderPosition>({ ...DEFAULT_CODE_POS });
   const [activeDrag, setActiveDrag] = useState<'name' | 'code' | null>(null);
   const [showControls, setShowControls] = useState(true);
+  const [naturalImageSize, setNaturalImageSize] = useState<{ w: number; h: number } | null>(null);
 
   // Image gallery state
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
@@ -293,18 +298,31 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
     setCodePlaceholder({ ...DEFAULT_CODE_POS });
   };
 
-  // ---- Placeholder Pill component ----
+  // Compute the display font size scaled to match how the backend renders.
+  // Backend: scale_factor = actualImageHeight / 500, then uses fontSize * scale_factor.
+  // In preview the image is displayed at containerWidth. The ratio is:
+  //   displayedFontSize = storedFontSize * (containerHeight / 500)
+  // But containerHeight ≈ containerWidth * (naturalH / naturalW), so we can just
+  // use the container element's current rendered height.
+  const getScaledFontSize = (storedSize: number): number => {
+    if (!imageContainerRef.current) return storedSize;
+    const containerHeight = imageContainerRef.current.clientHeight;
+    // The backend divides by 500 to get the scale factor for the real image,
+    // so in the preview the equivalent display size is:
+    return storedSize * (containerHeight / 500);
+  };
+
+  // ---- Placeholder Pill component (WYSIWYG style) ----
   const PlaceholderPill: React.FC<{
     type: 'name' | 'code';
     position: PlaceholderPosition;
-    color: string;
     borderColor: string;
-    bgColor: string;
     label: string;
-  }> = ({ type, position, color, borderColor, bgColor, label }) => (
+    sampleText: string;
+  }> = ({ type, position, borderColor, label, sampleText }) => (
     <div
       onMouseDown={handleMouseDown(type)}
-      onTouchStart={handleMouseDown(type)} // Use same handler
+      onTouchStart={handleMouseDown(type)}
       className="absolute select-none"
       style={{
         left: `${position.x}%`,
@@ -314,28 +332,32 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
         cursor: activeDrag === type ? 'grabbing' : 'grab',
       }}
     >
+      {/* The actual certificate-style text */}
       <div
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 shadow-lg transition-shadow ${activeDrag === type ? 'shadow-xl ring-2 ring-offset-1 ring-offset-transparent' : ''
-          }`}
         style={{
-          borderColor: borderColor,
-          backgroundColor: bgColor,
-          fontSize: `${Math.max(10, position.fontSize * 0.55)}px`,
-          boxShadow: activeDrag === type ? `0 0 20px ${borderColor}40` : undefined,
-          ringColor: borderColor,
+          fontSize: `${getScaledFontSize(position.fontSize)}px`,
+          fontFamily: position.fontFamily || 'Inter',
+          color: position.color || '#000000',
+          textAlign: (position.alignment as 'left' | 'center' | 'right') || 'center',
+          whiteSpace: 'nowrap',
+          lineHeight: 1.2,
+          textShadow: activeDrag === type ? `0 0 8px ${borderColor}80` : 'none',
+          transition: 'text-shadow 0.2s',
         }}
       >
-        <Move size={12} style={{ color }} className="flex-shrink-0 opacity-70" />
-        <span style={{ color, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>
-          {label}
-        </span>
+        {sampleText}
       </div>
-      {/* Coordinate tooltip */}
+      {/* Small label tag */}
       <div
-        className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[9px] font-mono whitespace-nowrap rounded px-1 py-0.5"
-        style={{ backgroundColor: bgColor, color, opacity: 0.8, border: `1px solid ${borderColor}30` }}
+        className="absolute -top-4 left-1/2 -translate-x-1/2 text-[9px] font-mono font-bold whitespace-nowrap rounded px-1.5 py-0.5"
+        style={{
+          backgroundColor: `${borderColor}cc`,
+          color: '#fff',
+          border: `1px solid ${borderColor}`,
+          opacity: activeDrag === type ? 1 : 0.85,
+        }}
       >
-        {position.x.toFixed(0)}%, {position.y.toFixed(0)}%
+        {label}
       </div>
     </div>
   );
@@ -536,7 +558,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
             {/* Instructions banner */}
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-mono">
               <Move size={14} className="flex-shrink-0" />
-              <span>Drag the <strong>{'{{NAME}}'}</strong> and <strong>{'{{CODE}}'}</strong> placeholders to position them on your certificate template.</span>
+              <span>Drag the <strong>Name</strong> and <strong>Code</strong> text to position them on your certificate template. They preview exactly how they'll appear.</span>
             </div>
 
             {/* Image container with placeholders */}
@@ -550,23 +572,25 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
                 alt="Certificate template"
                 className="w-full h-auto block pointer-events-none"
                 draggable={false}
+                onLoad={(e) => {
+                  const img = e.currentTarget;
+                  setNaturalImageSize({ w: img.naturalWidth, h: img.naturalHeight });
+                }}
               />
 
               <PlaceholderPill
                 type="name"
                 position={namePlaceholder}
-                color="#c4b5fd"
                 borderColor="#8b5cf6"
-                bgColor="rgba(91, 33, 182, 0.85)"
-                label="{{NAME}}"
+                label="NAME"
+                sampleText={recipientName?.trim() || 'John Doe'}
               />
               <PlaceholderPill
                 type="code"
                 position={codePlaceholder}
-                color="#fcd34d"
                 borderColor="#f59e0b"
-                bgColor="rgba(120, 53, 15, 0.85)"
-                label="{{CODE}}"
+                label="CODE"
+                sampleText={certificateCode?.trim() || 'ACM-2026-XXXX'}
               />
 
               <button
@@ -609,8 +633,8 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
                   >
                     <div className="px-4 pb-4 space-y-4 border-t border-slate-700 pt-3">
                       {/* Using the new renderControls helper */}
-                      {renderControls('name', namePlaceholder, setNamePlaceholder, 'violet', '{{NAME}}')}
-                      {renderControls('code', codePlaceholder, setCodePlaceholder, 'amber', '{{CODE}}')}
+                      {renderControls('name', namePlaceholder, setNamePlaceholder, 'violet', 'Name')}
+                      {renderControls('code', codePlaceholder, setCodePlaceholder, 'amber', 'Code')}
 
                       {/* Reset button */}
                       <button

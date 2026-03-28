@@ -670,6 +670,7 @@ const AdminDashboard: React.FC = () => {
                             currentImage={formData.templateImage}
                             eventId={selectedEventId}
                             token={token}
+                            recipientName={formData.recipientName}
                           />
                         )}
 
