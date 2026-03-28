@@ -46,6 +46,12 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   const [showControls, setShowControls] = useState(true);
   const [naturalImageSize, setNaturalImageSize] = useState<{ w: number; h: number } | null>(null);
 
+  // Google Fonts state
+  const [googleFonts, setGoogleFonts] = useState<string[]>([]);
+  const [fontSearch, setFontSearch] = useState<Record<string, string>>({});  // per-control search term
+  const [fontDropdownOpen, setFontDropdownOpen] = useState<Record<string, boolean>>({});
+  const loadedFontsRef = useRef<Set<string>>(new Set());
+
   // Image gallery state
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [isLoadingGallery, setIsLoadingGallery] = useState(false);
@@ -58,6 +64,51 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const imageContainerRef = useRef<HTMLDivElement>(null);
+
+  // Fetch Google Fonts on mount
+  useEffect(() => {
+    const fetchGoogleFonts = async () => {
+      try {
+        const resp = await fetch(
+          'https://www.googleapis.com/webfonts/v1/webfonts?key=AIzaSyC2Kzk7PK_15QqQKVfXqneQYDZYcs-iwjY&sort=popularity'
+        );
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(`API Error ${resp.status}: ${data.error?.message || resp.statusText}`);
+        }
+        if (data.items) {
+          // Store first 1500 to prevent lagging the browser too much on load, but sort=popularity already puts best first
+          setGoogleFonts(data.items.slice(0, 1500).map((f: { family: string }) => f.family));
+        } else {
+          throw new Error('No items returned');
+        }
+      } catch (err) {
+        console.error('Failed to fetch Google Fonts:', err);
+        // Fallback to a small set (more than 5 so we know it hit the fallback)
+        setGoogleFonts(['Inter', 'Arial', 'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Courier New', 'Times New Roman']);
+      }
+    };
+    fetchGoogleFonts();
+  }, []);
+
+  // Helper: dynamically load a Google Font CSS so it renders in the preview
+  const loadGoogleFont = useCallback((family: string) => {
+    if (loadedFontsRef.current.has(family)) return;
+    loadedFontsRef.current.add(family);
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    // Google fonts API expects spaces to be replaced with +
+    const formattedName = family.replace(/\s+/g, '+');
+    // Request weights 400 and 700 just in case
+    link.href = `https://fonts.googleapis.com/css2?family=${formattedName}:wght@400;700&display=swap`;
+    document.head.appendChild(link);
+  }, []);
+
+  // Load fonts that are currently selected
+  useEffect(() => {
+    if (namePlaceholder.fontFamily) loadGoogleFont(namePlaceholder.fontFamily);
+    if (codePlaceholder.fontFamily) loadGoogleFont(codePlaceholder.fontFamily);
+  }, [namePlaceholder.fontFamily, codePlaceholder.fontFamily, loadGoogleFont]);
 
   // Fetch gallery images when eventId changes
   useEffect(() => {
@@ -336,7 +387,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
       <div
         style={{
           fontSize: `${getScaledFontSize(position.fontSize)}px`,
-          fontFamily: position.fontFamily || 'Inter',
+          fontFamily: position.fontFamily ? `"${position.fontFamily}", sans-serif` : 'Inter',
           color: position.color || '#000000',
           textAlign: (position.alignment as 'left' | 'center' | 'right') || 'center',
           whiteSpace: 'nowrap',
@@ -401,15 +452,61 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
       <div className="flex gap-2">
         <div className="flex-1">
           <label className="block text-[10px] text-slate-400 mb-1">Font</label>
-          <select
-            value={data.fontFamily || 'Arial'}
-            onChange={(e) => setData((prev) => ({ ...prev, fontFamily: e.target.value }))}
-            className="w-full bg-slate-700 text-xs text-slate-200 rounded px-2 py-1.5 border border-slate-600 focus:border-emerald-500 outline-none"
-          >
-            {['Inter', 'Arial', 'Courier New', 'Times New Roman', 'Roboto'].map(f => (
-              <option key={f} value={f}>{f}</option>
-            ))}
-          </select>
+          {(() => {
+            const controlKey = `${type}-font`;
+            const search = fontSearch[controlKey] || '';
+            const isOpen = fontDropdownOpen[controlKey] || false;
+            const filtered = googleFonts.length > 0
+              ? googleFonts.filter(f => f.toLowerCase().includes(search.toLowerCase())).slice(0, 80)
+              : ['Inter', 'Arial', 'Roboto', 'Courier New', 'Times New Roman'];
+            return (
+              <div className="relative">
+                <input
+                  type="text"
+                  value={isOpen ? search : (data.fontFamily || 'Arial')}
+                  onFocus={() => {
+                    setFontDropdownOpen(prev => ({ ...prev, [controlKey]: true }));
+                    setFontSearch(prev => ({ ...prev, [controlKey]: '' }));
+                  }}
+                  onChange={(e) => setFontSearch(prev => ({ ...prev, [controlKey]: e.target.value }))}
+                  onBlur={() => {
+                    // Delay to allow click on option
+                    setTimeout(() => setFontDropdownOpen(prev => ({ ...prev, [controlKey]: false })), 200);
+                  }}
+                  placeholder="Search fonts..."
+                  className="w-full bg-slate-700 text-xs text-slate-200 rounded px-2 py-1.5 border border-slate-600 focus:border-emerald-500 outline-none"
+                />
+                {isOpen && (
+                  <div className="absolute z-50 top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-slate-800 border border-slate-600 rounded-lg shadow-xl">
+                    {filtered.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-slate-500">No fonts found</div>
+                    ) : (
+                      filtered.map(f => {
+                        // Preload font for preview on hover is too heavy; just show the name
+                        return (
+                          <button
+                            key={f}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault(); // Prevent blur from firing first
+                              loadGoogleFont(f);
+                              setData(prev => ({ ...prev, fontFamily: f }));
+                              setFontDropdownOpen(prev => ({ ...prev, [controlKey]: false }));
+                            }}
+                            className={`w-full text-left px-3 py-1.5 text-xs hover:bg-slate-700 transition-colors ${
+                              data.fontFamily === f ? 'text-emerald-400 bg-slate-700/50' : 'text-slate-300'
+                            }`}
+                          >
+                            {f}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
         <div>
           <label className="block text-[10px] text-slate-400 mb-1">Color</label>
