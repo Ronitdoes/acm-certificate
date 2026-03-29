@@ -288,8 +288,12 @@ def download_certificates_zip(
     db: Session = Depends(get_db),
 ):
     """
-    Download a ZIP of all generated certificates for a workshop (admin only)
+    Download a ZIP of all generated certificates for a workshop (admin only).
+    Generates missing certificates on the fly.
     """
+    # Auto-generate any missing certificates for this workshop first
+    generate_certificates_for_workshop(db, workshop_id, force=False)
+
     buf = create_certificates_zip(db, workshop_id)
     if not buf:
         raise HTTPException(
@@ -317,17 +321,27 @@ def download_certificate_by_code(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Certificate not found",
         )
-    if not cert.file_path:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Certificate image has not been generated yet",
-        )
-    full_path = MEDIA_DIR / cert.file_path
+        
+    full_path = None
+    if cert.file_path:
+        full_path = MEDIA_DIR / cert.file_path
+        
+    if not full_path or not full_path.exists():
+        # Auto-generate on the fly if missing from disk
+        file_path = generate_single_certificate(db, cert.id, force=False)
+        if not file_path:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to generate certificate image. Check if a template is properly configured.",
+            )
+        full_path = MEDIA_DIR / file_path
+        
     if not full_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Certificate file not found on disk",
+            detail="Certificate file not found on disk after generation attempt.",
         )
+        
     return FileResponse(
         str(full_path),
         media_type="image/png",
@@ -341,6 +355,8 @@ def _bg_send_single_email(certificate_id: str, force: bool) -> None:
     """Background task: send one email using a fresh DB session."""
     db = SessionLocal()
     try:
+        from services.certificate_service import generate_single_certificate
+        generate_single_certificate(db, certificate_id, force=False)
         send_certificate_email(db, certificate_id, force=force)
     except Exception:
         logger.exception("Background email send failed for %s", certificate_id)
@@ -352,6 +368,8 @@ def _bg_send_workshop_emails(workshop_id: str, force: bool, limit: int | None) -
     """Background task: send bulk emails using a fresh DB session."""
     db = SessionLocal()
     try:
+        from services.certificate_service import generate_certificates_for_workshop
+        generate_certificates_for_workshop(db, workshop_id, force=False)
         send_bulk_certificate_emails(db, workshop_id, force=force, limit=limit)
     except Exception:
         logger.exception("Background bulk email failed for workshop %s", workshop_id)
@@ -376,11 +394,6 @@ def send_email(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Certificate not found",
-        )
-    if cert.status != "GENERATED":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Certificate must be generated before sending email",
         )
     background_tasks.add_task(_bg_send_single_email, certificate_id, force)
     return {"success": True, "message": "Email send initiated"}
@@ -409,7 +422,6 @@ def send_workshop_emails(
         db.query(Certificate)
         .filter(
             Certificate.workshop_name == workshop.title,
-            Certificate.status == "GENERATED",
         )
     )
     if not force:

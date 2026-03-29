@@ -43,8 +43,7 @@ import {
   sendWorkshopEmails,
   Certificate,
   Workshop,
-  TemplateRecord,
-  BulkGenerateResponse
+  TemplateRecord
 } from '../../services/api';
 
 type TabType = 'upload' | 'manage';
@@ -306,34 +305,11 @@ const AdminDashboard: React.FC = () => {
     }
   };
 
-  // ---- Bulk generate + download ZIP ----
-  const [generateResult, setGenerateResult] = useState<BulkGenerateResponse | null>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
+  // ---- Bulk download ZIP ----
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [isSendingEmails, setIsSendingEmails] = useState(false);
   const [sendingEmailCertId, setSendingEmailCertId] = useState<string | null>(null);
   const [emailSendLimits, setEmailSendLimits] = useState<Record<string, string>>({});
-
-  const handleBulkGenerate = async (workshopName: string) => {
-    if (!token) return;
-    try {
-      const workshops: Workshop[] = await getWorkshops();
-      const ws = workshops.find((w) => w.title === workshopName);
-      if (!ws) { alert('Workshop not found'); return; }
-      setIsGenerating(true);
-      setGenerateResult(null);
-      const result = await generateWorkshopCertificates(token, ws.id);
-      setGenerateResult(result);
-      // Refresh certificate list to update statuses
-      const allCerts = await getAllCertificates(token);
-      setCertificates(allCerts);
-    } catch (err) {
-      console.error('Bulk generation failed:', err);
-      alert('Bulk generation failed. Ensure a template exists for this event.');
-    } finally {
-      setIsGenerating(false);
-    }
-  };
 
   const handleDownloadZip = async (workshopName: string) => {
     if (!token) return;
@@ -349,9 +325,13 @@ const AdminDashboard: React.FC = () => {
       link.download = `certificates-${workshopName.replace(/\s+/g, '-')}.zip`;
       link.click();
       URL.revokeObjectURL(url);
+      
+      // Auto-refresh the certificate list since downloading zip also generates pending certificates on the fly
+      const allCerts = await getAllCertificates(token);
+      setCertificates(allCerts);
     } catch (err) {
       console.error('ZIP download failed:', err);
-      alert('Failed to download ZIP. Generate certificates first.');
+      alert('Failed to download ZIP. Make sure you have uploaded a certificate template first.');
     } finally {
       setIsDownloadingZip(false);
     }
@@ -388,10 +368,6 @@ const AdminDashboard: React.FC = () => {
 
   const handleSendSingleEmail = async (cert: Certificate) => {
     if (!token) return;
-    if (cert.status !== 'GENERATED') {
-      alert('Certificate must be generated before sending email.');
-      return;
-    }
     try {
       setSendingEmailCertId(cert.id);
       await sendCertificateEmail(token, cert.id);
@@ -952,14 +928,6 @@ const AdminDashboard: React.FC = () => {
                           {isExpanded && (
                             <div className="mt-3 flex flex-wrap gap-2">
                               <button
-                                onClick={() => handleBulkGenerate(eventName)}
-                                disabled={isGenerating}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 rounded-lg transition-colors text-xs font-bold disabled:opacity-50"
-                              >
-                                {isGenerating ? <Loader size={12} className="animate-spin" /> : <Award size={12} />}
-                                {isGenerating ? 'Generating...' : 'Generate All'}
-                              </button>
-                              <button
                                 onClick={() => handleDownloadZip(eventName)}
                                 disabled={isDownloadingZip}
                                 className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 rounded-lg transition-colors text-xs font-bold disabled:opacity-50"
@@ -988,11 +956,6 @@ const AdminDashboard: React.FC = () => {
                                 {isSendingEmails ? <Loader size={12} className="animate-spin" /> : <Mail size={12} />}
                                 {isSendingEmails ? 'Sending...' : 'Send Emails'}
                               </button>
-                              {generateResult && (
-                                <span className="text-[10px] text-emerald-400 font-mono self-center">
-                                  ✅ {generateResult.generated} generated, {generateResult.skipped} skipped, {generateResult.failed} failed
-                                </span>
-                              )}
                             </div>
                           )}
 

@@ -46,6 +46,7 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   const [codePlaceholder, setCodePlaceholder] = useState<PlaceholderPosition>({ ...DEFAULT_CODE_POS });
   const [qrPlaceholder, setQrPlaceholder] = useState({ ...DEFAULT_QR_POS });
   const [activeDrag, setActiveDrag] = useState<'name' | 'code' | 'qr' | null>(null);
+  const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [showControls, setShowControls] = useState(true);
   const [naturalImageSize, setNaturalImageSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -72,8 +73,20 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   useEffect(() => {
     const fetchGoogleFonts = async () => {
       try {
+        const CACHE_KEY = 'acm_google_fonts_cache';
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          setGoogleFonts(JSON.parse(cached));
+          return;
+        }
+
+        const apiKey = import.meta.env.VITE_GOOGLE_FONTS_API_KEY;
+        if (!apiKey) {
+           throw new Error('Google Fonts API key missing');
+        }
+
         const resp = await fetch(
-          'https://www.googleapis.com/webfonts/v1/webfonts?key=AIzaSyC2Kzk7PK_15QqQKVfXqneQYDZYcs-iwjY&sort=popularity'
+          `https://www.googleapis.com/webfonts/v1/webfonts?key=${apiKey}&sort=popularity`
         );
         const data = await resp.json();
         if (!resp.ok) {
@@ -81,7 +94,13 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
         }
         if (data.items) {
           // Store first 1500 to prevent lagging the browser too much on load, but sort=popularity already puts best first
-          setGoogleFonts(data.items.slice(0, 1500).map((f: { family: string }) => f.family));
+          const fonts = data.items.slice(0, 1500).map((f: { family: string }) => f.family);
+          setGoogleFonts(fonts);
+          try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify(fonts));
+          } catch (e) {
+            console.warn('Could not cache fonts to localStorage', e);
+          }
         } else {
           throw new Error('No items returned');
         }
@@ -173,9 +192,9 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
       const clientX = 'touches' in e ? e.touches[0].clientX : (e as MouseEvent).clientX;
       const clientY = 'touches' in e ? e.touches[0].clientY : (e as MouseEvent).clientY;
 
-      // Calculate percentage position
-      let x = ((clientX - container.left) / container.width) * 100;
-      let y = ((clientY - container.top) / container.height) * 100;
+      // Calculate percentage position, applying the offset captured at mousedown
+      let x = ((clientX - container.left) / container.width) * 100 + dragOffsetRef.current.dx;
+      let y = ((clientY - container.top) / container.height) * 100 + dragOffsetRef.current.dy;
 
       // Clamp to 0-100
       x = Math.max(0, Math.min(100, x));
@@ -206,9 +225,26 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
     (type: 'name' | 'code' | 'qr') => (e: React.MouseEvent | React.TouchEvent) => {
       e.preventDefault(); // Prevent scrolling on touch
       e.stopPropagation();
+
+      if (!imageContainerRef.current) { setActiveDrag(type); return; }
+
+      const container = imageContainerRef.current.getBoundingClientRect();
+      const clientX = 'touches' in e ? (e as React.TouchEvent).touches[0].clientX : (e as React.MouseEvent).clientX;
+      const clientY = 'touches' in e ? (e as React.TouchEvent).touches[0].clientY : (e as React.MouseEvent).clientY;
+
+      // Current mouse position as a percentage of the container
+      const mousePctX = ((clientX - container.left) / container.width) * 100;
+      const mousePctY = ((clientY - container.top) / container.height) * 100;
+
+      // Get current element position
+      const current = type === 'name' ? namePlaceholder : type === 'code' ? codePlaceholder : qrPlaceholder;
+
+      // Store offset: difference between element position and mouse position
+      dragOffsetRef.current = { dx: current.x - mousePctX, dy: current.y - mousePctY };
+
       setActiveDrag(type);
     },
-    []
+    [namePlaceholder, codePlaceholder, qrPlaceholder]
   );
 
   // Autosave when template changes
@@ -368,16 +404,15 @@ const CertificateTemplateEditor: React.FC<CertificateTemplateEditorProps> = ({
   };
 
   // Compute the display font size scaled to match how the backend renders.
-  // Backend: scale_factor = actualImageHeight / 500, then uses fontSize * scale_factor.
-  // In preview the image is displayed at containerWidth. The ratio is:
-  //   displayedFontSize = storedFontSize * (containerHeight / 500)
-  // But containerHeight ≈ containerWidth * (naturalH / naturalW), so we can just
-  // use the container element's current rendered height.
+  // Backend: scale_factor = naturalImageHeight / 500, then uses fontSize * scale_factor
+  //          to get pixel size on the full-resolution image.
+  // In the preview the image is scaled down to containerHeight pixels, so:
+  //   backendPx   = storedSize * (naturalH / 500)
+  //   displayedPx = backendPx  * (containerH / naturalH)
+  //               = storedSize * (containerH / 500)
   const getScaledFontSize = (storedSize: number): number => {
-    if (!imageContainerRef.current) return storedSize;
+    if (!imageContainerRef.current || !naturalImageSize) return storedSize;
     const containerHeight = imageContainerRef.current.clientHeight;
-    // The backend divides by 500 to get the scale factor for the real image,
-    // so in the preview the equivalent display size is:
     return storedSize * (containerHeight / 500);
   };
 
