@@ -54,7 +54,7 @@ const Hero: React.FC = () => {
                 {/* Abstract Decorative Elements Removed */}
                 
                 {/* Main Card */}
-                <Card className="absolute inset-0 z-20 border-t-4 border-t-primary transform rotate-2 hover:rotate-0 transition-transform duration-500 shadow-2xl">
+                <Card className="absolute inset-0 z-20 border-t-4 border-t-primary shadow-2xl transition hover:-translate-y-2">
                    <div className="h-full flex flex-col justify-between">
                      <div className="flex justify-between items-start">
                        <div>

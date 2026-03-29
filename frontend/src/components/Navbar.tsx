@@ -46,7 +46,7 @@ const Navbar: React.FC = () => {
             />
 
             <span className="font-sans font-bold text-xl tracking-tight text-text dark:text-white">
-              ACM<span className="text-primary">Get My Certificate</span>
+              ACM <span className="text-primary">Get My Certificate</span>
             </span>
           </Link>
 
