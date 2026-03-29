@@ -27,7 +27,7 @@ def _is_brevo_configured() -> bool:
 
 def _verification_url(cert: Certificate) -> str:
     """Build the public verification URL for a certificate."""
-    return f"https://acm-certificate.vercel.app/verify/{cert.code}"
+    return f"{settings.FRONTEND_VERIFY_URL}/{cert.code}"
 
 
 def _read_attachment_base64(png_path: Path) -> str:
