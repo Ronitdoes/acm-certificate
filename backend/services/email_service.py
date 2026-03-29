@@ -27,7 +27,7 @@ def _is_brevo_configured() -> bool:
 
 def _verification_url(cert: Certificate) -> str:
     """Build the public verification URL for a certificate."""
-    return f"{settings.FRONTEND_VERIFY_URL.rstrip('/')}/{cert.code}"
+    return f"https://acm-certificate.vercel.app/verify/{cert.code}"
 
 
 def _read_attachment_base64(png_path: Path) -> str:
@@ -112,7 +112,18 @@ def send_certificate_email(db: Session, certificate_id: str, force: bool = False
 
     try:
         payload = _build_brevo_payload(cert, png_path)
-        _brevo_send(payload)
+        headers = {
+            "api-key": settings.BREVO_API_KEY,
+            "accept": "application/json",
+            "content-type": "application/json",
+        }
+
+        with httpx.Client(timeout=30) as client:
+            response = client.post(BREVO_API_URL, json=payload, headers=headers)
+            response.raise_for_status()
+            res_json = response.json()
+            message_id = res_json.get("messageId", "unknown")
+            logger.info("Email sent via Brevo. messageId: %s", message_id)
 
         cert.email_status = "SENT"
         cert.email_sent_at = datetime.utcnow()
@@ -165,19 +176,18 @@ def send_bulk_certificate_emails(
     failed = 0
 
     for cert in certs:
+        # Check skipping at the loop level to ensure accurate counts
         if cert.email_status == "SENT" and not force:
             skipped += 1
             continue
 
         result = send_certificate_email(db, cert.id, force=force)
         if result:
+            # Re-check status because send_certificate_email returns True even for skips internally
+            # but we already handled the skip check above for the current batch.
             sent += 1
         else:
-            db.refresh(cert)
-            if cert.email_status == "SENT":
-                skipped += 1
-            else:
-                failed += 1
+            failed += 1
 
         time.sleep(SEND_DELAY_SECONDS)
 

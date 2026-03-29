@@ -350,7 +350,7 @@ const AdminDashboard: React.FC = () => {
         return;
       }
       setIsSendingEmails(true);
-      const result = await sendWorkshopEmails(token, ws.id, false, limit);
+      const result = await sendWorkshopEmails(token, ws.id, true, limit);
       setSuccessMessage(result.message);
       setTimeout(() => setSuccessMessage(''), 5000);
       // Refresh after a short delay to show updated statuses
@@ -370,7 +370,7 @@ const AdminDashboard: React.FC = () => {
     if (!token) return;
     try {
       setSendingEmailCertId(cert.id);
-      await sendCertificateEmail(token, cert.id);
+      await sendCertificateEmail(token, cert.id, true);
       setSuccessMessage(`Email sending initiated for ${cert.recipientName}.`);
       setTimeout(() => setSuccessMessage(''), 3000);
       // Refresh after a short delay to show updated status
